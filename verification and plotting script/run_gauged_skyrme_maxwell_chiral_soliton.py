@@ -220,3 +220,58 @@ plt.tight_layout()
 plt.savefig("Gauged_Skyrme_Maxwell.png", dpi=300)
 plt.close(fig)
 print("Saved: Gauged_Skyrme_Maxwell.png")
+
+# 5. Relativistic Levinson spectral-flow check & 1-loop toy-EFT kappa_M
+def levinson_check(F_func, M_tilde=1.2, r_min=1e-4, r_max=20.0, n_steps=6000):
+    xs = np.linspace(r_min, r_max, n_steps)
+    h = xs[1] - xs[0]
+    Fv = F_func(xs)
+    sF, cF = np.sin(Fv), np.cos(Fv)
+    k_grid = np.geomspace(15.0, 1e-3, 40)
+    res = {}
+    for sign in (+1, -1):
+        raw = []
+        for k in k_grid:
+            E = sign * np.sqrt(k ** 2 + M_tilde ** 2)
+            g, f = 1.0, -(1.0 / 3.0) * (E + M_tilde) * r_min
+            for i in range(n_steps - 1):
+                x0, s0_i, c0_i = xs[i], sF[i], cF[i]
+                x1, s1_i, c1_i = xs[i + 1], sF[i + 1], cF[i + 1]
+                xm, sm_i, cm_i = 0.5 * (x0 + x1), 0.5 * (s0_i + s1_i), 0.5 * (c0_i + c1_i)
+                k1g = -M_tilde * s0_i * g + (E + M_tilde * c0_i) * f
+                k1f = -(2.0 / x0) * f + M_tilde * s0_i * f - (E - M_tilde * c0_i) * g
+                gm, fm = g + 0.5 * h * k1g, f + 0.5 * h * k1f
+                k2g = -M_tilde * sm_i * gm + (E + M_tilde * cm_i) * fm
+                k2f = -(2.0 / xm) * fm + M_tilde * sm_i * fm - (E - M_tilde * cm_i) * gm
+                gm, fm = g + 0.5 * h * k2g, f + 0.5 * h * k2f
+                k3g = -M_tilde * sm_i * gm + (E + M_tilde * cm_i) * fm
+                k3f = -(2.0 / xm) * fm + M_tilde * sm_i * fm - (E - M_tilde * cm_i) * gm
+                ge, fe = g + h * k3g, f + h * k3f
+                k4g = -M_tilde * s1_i * ge + (E + M_tilde * c1_i) * fe
+                k4f = -(2.0 / x1) * fe + M_tilde * s1_i * fe - (E - M_tilde * c1_i) * ge
+                g += (h / 6.0) * (k1g + 2 * k2g + 2 * k3g + k4g)
+                f += (h / 6.0) * (k1f + 2 * k2f + 2 * k3f + k4f)
+                norm = np.hypot(g, f)
+                g /= norm
+                f /= norm
+            kr = k * r_max
+            j0, n0 = np.sin(kr) / kr, -np.cos(kr) / kr
+            j1, n1 = np.sin(kr) / (kr ** 2) - np.cos(kr) / kr, -np.cos(kr) / (kr ** 2) - np.sin(kr) / kr
+            C = -(E - M_tilde) / k
+            R = f / g
+            raw.append(np.arctan((R * j0 - C * j1) / (R * n0 - C * n1)))
+        uw = np.unwrap(raw, period=np.pi)
+        res[sign] = (uw[-1] - uw[0]) / np.pi
+    return res
+
+F_sol_fn = lambda x: sol.sol(np.clip(x, xi_min, xi_max))[0]
+print("\n=== LEVINSON SPECTRAL FLOW & 1-LOOP TOY KAPPA_M ===")
+for label, mt in [("Subcritical (M=0.3) ", 0.3), ("Supercritical (M=1.2)", 1.2)]:
+    lv = levinson_check(F_sol_fn, M_tilde=mt)
+    print(f"{label} | d+(0)/pi={lv[+1]:+.4f} | d-(0)/pi={lv[-1]:+.4f} | (d+-d-)/pi={lv[+1]-lv[-1]:+.4f}")
+
+M_t = 1.2
+I_core_12 = (2*M_t**6 + 3*M_t**4 - 6*M_t**2 + 1 - 12*M_t**4 * np.log(M_t)) / (3*(M_t**2 - 1)**4)
+kappa_toy_12 = ((M_t * 5.45) ** 2 / (16.0 * np.pi ** 2)) * I_core_12
+Lambda_mu_toy = 0.1056583755 * np.sqrt(kappa_toy_12 / 1e-9)
+print(f"I_core(1.2) = {I_core_12:.5f}, kappa_M_toy = {kappa_toy_12:.5f}, Lambda_mu_toy = {Lambda_mu_toy:.1f} GeV")
